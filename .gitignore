@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+dtc_before_*.txt
+build/

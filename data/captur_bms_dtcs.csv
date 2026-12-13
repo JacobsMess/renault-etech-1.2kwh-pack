@@ -1,0 +1,52 @@
+DTC hex (3 bytes),SAE style,Component (CanZE LBC list),Failure type (FTB),Status earlier (before interlock jumper fitted),Status now (latest read)
+1B0016,P1B00-16,Low voltage supply input,circuit voltage below threshold,0x40,0x50
+1B0017,P1B00-17,Low voltage supply input,circuit voltage above threshold,0x40,0x50
+1B0112,P1B01-12,Cell input lines,circuit short to battery,0x28,not listed
+1B0116,P1B01-16,Cell input lines,circuit voltage below threshold,0x20,not listed
+1B0121,P1B01-21,Cell input lines,signal amplitude < minimum,0x20,not listed
+1B0162,P1B01-62,Cell input lines,signal compare failure,not listed,0x50
+1B01F2,P1B01-F2,Cell input lines,manufacturer/unknown (F-range),0x28,not listed
+1B0301,P1B03-01,Current sensor input,General Electrical Failure,not listed,0x50
+1B0319,P1B03-19,Current sensor input,circuit current above threshold,0x40,0x50
+1B03F1,P1B03-F1,Current sensor input,manufacturer/unknown (F-range),not listed,0x50
+1B0511,P1B05-11,Many module thermistors in failure,circuit short to ground,0x28,not listed
+1B0711,P1B07-11,Cooling thermistor input,circuit short to ground,0x65,0x50
+1B0715,P1B07-15,Cooling thermistor input,circuit short to battery or open,0x40,0x50
+1B0762,P1B07-62,Cooling thermistor input,signal compare failure,0x50,0x50
+1B0831,P1B08-31,FAN speed input,no signal,0x50,0x50
+1B0914,P1B09-14,FAN control output,circuit short to ground or open,0x50,0x50
+1B0E41,P1B0E-41,"External NV memory (EEPROM, FLASH)",general checksum failure,0x20,not listed
+1B1208,P1B12-08,Main ASSP,Bus Signal / Message Failures,0x26,not listed
+1B1698,P1B16-98,MCPU/PCB temperature sensor,component or system over temperature,not listed,0x50
+1B16F4,P1B16-F4,MCPU/PCB temperature sensor,manufacturer/unknown (F-range),0x40,0x50
+1B1811,P1B18-11,Interlock1,circuit short to ground,0x40,0x50
+1B1812,P1B18-12,Interlock1,circuit short to battery,0x40,0x50
+1B1815,P1B18-15,Interlock1,circuit short to battery or open,0x40,0x50
+1B1911,P1B19-11,Interlock2,circuit short to ground,0x40,0x50
+1B1912,P1B19-12,Interlock2,circuit short to battery,0x40,0x50
+1B1915,P1B19-15,Interlock2,circuit short to battery or open,0x40,0x50
+1B1E1C,P1B1E-1C,Current sensor 12V supply,circuit voltage out of range,not listed,0x50
+1B1F81,P1B1F-81,CAN current sensor (MCPU),invalid serial data received,not listed,0x50
+1B1F87,P1B1F-87,CAN current sensor (MCPU),missing message,not listed,0x50
+1B3011,P1B30-11,Module thermistor 1,circuit short to ground,0x26,not listed
+1B3111,P1B31-11,Module thermistor 2,circuit short to ground,0x26,not listed
+1B3211,P1B32-11,Module thermistor 3,circuit short to ground,0x26,not listed
+1B3311,P1B33-11,Module thermistor 4,circuit short to ground,0x26,not listed
+1B6012,P1B60-12,Cell sensing lines - Module 1,circuit short to battery,0x26,not listed
+1B6021,P1B60-21,Cell sensing lines - Module 1,signal amplitude < minimum,0x20,not listed
+1B6112,P1B61-12,Cell sensing lines - Module 2,circuit short to battery,0x26,not listed
+1B6121,P1B61-21,Cell sensing lines - Module 2,signal amplitude < minimum,0x20,not listed
+1B8396,P1B83-96,Cell SOHP,component internal failure,0x50,0x50
+E14081,U2140-81,CAN from HECM,invalid serial data received,0x65,0x50
+E14087,U2140-87,CAN from HECM,missing message,0x27,0x50
+E14281,U2142-81,CAN from Inverter,invalid serial data received,0x65,0x50
+E14287,U2142-87,CAN from Inverter,missing message,0x27,0x50
+E14381,U2143-81,CAN from EVC/HEVC,invalid serial data received,0x65,0x50
+E14387,U2143-87,CAN from EVC/HEVC,missing message,not listed,0x50
+EA0D88,U2A0D-88,CAN controller (MCPU),bus off,0x40,0x50
+FD0006,U3D00-06,FOTA : SW bloc,Algorithm Based Failures,0x50,0x50
+FD0041,U3D00-41,FOTA : SW bloc,general checksum failure,0x50,0x50
+FD0051,U3D00-51,FOTA : SW bloc,not programmed,0x50,0x50
+FD0106,U3D01-06,FOTA : Calibration bloc,Algorithm Based Failures,0x50,0x50
+FD0141,U3D01-41,FOTA : Calibration bloc,general checksum failure,0x50,0x50
+FD0151,U3D01-51,FOTA : Calibration bloc,not programmed,0x50,0x50
