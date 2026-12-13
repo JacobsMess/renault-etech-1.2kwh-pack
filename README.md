@@ -451,7 +451,7 @@ sudo ip link set can0 up type can bitrate 500000 listen-only off
 |---|---|---|
 | `send0f5_v2.py` | Sends the `0x0F5` keep-alive every 20 ms. That's all you need to wake the BMS. An optional argument sets the last byte (hex) | `python3 tools/send0f5_v2.py` |
 | `sendzoe.py` | Sends the full Zoe-style car-frame set with counters and checksums. Type a letter and press Enter: `w` wake, `d` drive, `u` end drive, `c` charge, `x` end charge, `o` keep-alive only, `q` quit. Add `--minutes N` to send `0x376`, using N from DID 9261. Sends no UDS | `python3 tools/sendzoe.py selftest`, then `python3 tools/sendzoe.py run [--minutes N] [--iface can0]` |
-| `uds.py` | Minimal ISO-TP/UDS client used by the DTC scripts. It also does one-off reads | `python3 tools/uds.py 22 90 01` (SOC) |
+| `uds.py` | ISO-TP/UDS helper used by the DTC scripts. From the command line it sends read-only requests only (`22`, `19`, `3E`, `10 01`) and refuses anything else | `python3 tools/uds.py 229001 229259` (hex, no spaces); `python3 tools/uds.py --sweep 9000 90FF` lists every DID in a range that answers |
 | `dtc_list.py` | Read-only DTC list (`19 02 FF`). Pass the CSV to name each code | `python3 tools/dtc_list.py data/captur_bms_dtcs.csv` |
 | `dtc_clear_WRITE_DO_NOT_RUN.py` | **A write:** clears all DTCs (`14 FF FF FF`). It saves a "before" list and only runs after you type `CLEAR`. Don't run it unless you mean to | `python3 tools/dtc_clear_WRITE_DO_NOT_RUN.py` |
 

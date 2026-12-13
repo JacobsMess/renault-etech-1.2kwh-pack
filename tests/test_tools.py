@@ -19,15 +19,21 @@ class FakeBus:
     def __init__(self, replies):
         self.replies = [bytes.fromhex(r) for r in replies]
         self.sent = []
+        self.blocking = True
 
     def send(self, raw):
         cid, dlc, data = struct.unpack(FMT, raw)
         self.sent.append((cid, data[:dlc]))
 
+    def setblocking(self, flag):
+        self.blocking = flag
+
     def settimeout(self, t):
-        pass
+        self.blocking = True
 
     def recv(self, n):
+        if not self.blocking:              # uds.drain() before the request: bus is quiet
+            raise BlockingIOError
         if not self.replies:
             raise socket.timeout
         return struct.pack(FMT, uds.RESP_ID | socket.CAN_EFF_FLAG, 8, self.replies.pop(0))
@@ -64,5 +70,22 @@ def test_response_pending_is_waited_out():
 
 def test_negative_reply_and_timeout():
     assert uds.describe(uds.uds(FakeBus(["03 7F 22 31 AA AA AA AA"]), b"\x22\xF1\x90")) == \
-        "negative reply to 0x22: 0x31 requestOutOfRange"
+        "negative response, code 0x31: request out of range (DID not supported)"
     assert uds.uds(FakeBus([]), b"\x22\x90\x01", timeout=0.01) is None
+
+
+def test_cli_refuses_writes():
+    assert uds.allowed(bytes.fromhex("229001"))
+    assert uds.allowed(bytes.fromhex("1001"))
+    for req in ("14FFFFFF", "1003", "2701", "2E928101", "3101B009"):
+        assert not uds.allowed(bytes.fromhex(req))
+
+
+def test_dtc_list_end_to_end(monkeypatch, capsys):
+    import dtc_list
+    bus = FakeBus(["10 0B 59 02 FF E1 40 81", "21 50 1B 07 15 50 AA AA"])
+    monkeypatch.setattr(uds, "open_socket", lambda: bus)
+    csv = Path(__file__).resolve().parent.parent / "data" / "captur_bms_dtcs.csv"
+    assert dtc_list.main([str(csv)]) == 0
+    out = capsys.readouterr().out
+    assert "2 DTCs" in out and "E14081  status 0x50  CAN from HECM" in out and "1B0715  status 0x50" in out

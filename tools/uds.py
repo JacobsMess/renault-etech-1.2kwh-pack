@@ -1,121 +1,133 @@
-#!/usr/bin/env python3
-"""Minimal ISO-TP / UDS client for the Renault LBC (BMS) over Linux SocketCAN.
-
-Used by dtc_list.py and dtc_clear_WRITE_DO_NOT_RUN.py. Standard library only.
-
-  tester -> BMS : 0x18DADBF1 (29-bit), padding 0xAA
-  BMS -> tester : 0x18DAF1DB
-  multi-frame replies get flow control 30 00 00
-
-This module only moves bytes; it does not decide which services are safe. The scripts that
-import it choose the request.
-
-Quick read from a shell (needs the 0x0F5 keep-alive running):
-    python3 uds.py 22 90 01        # SOC
-"""
 import socket
 import struct
 import sys
 import time
 
-IFACE = "can0"
-REQ_ID = 0x18DADBF1
-RESP_ID = 0x18DAF1DB
+REQ_ID = 0x18DADBF1    # tester -> battery controller
+RESP_ID = 0x18DAF1DB   # battery controller -> tester
 PAD = 0xAA
 
-_EFF = socket.CAN_EFF_FLAG
-_FMT = "=IB3x8s"
-
 NRC = {
-    0x10: "generalReject", 0x11: "serviceNotSupported", 0x12: "subFunctionNotSupported",
-    0x13: "incorrectMessageLengthOrInvalidFormat", 0x14: "responseTooLong",
-    0x22: "conditionsNotCorrect", 0x24: "requestSequenceError", 0x31: "requestOutOfRange",
-    0x33: "securityAccessDenied", 0x35: "invalidKey", 0x72: "generalProgrammingFailure",
-    0x78: "responsePending", 0x7E: "subFunctionNotSupportedInActiveSession",
-    0x7F: "serviceNotSupportedInActiveSession",
+    0x10: "general reject", 0x11: "service not supported",
+    0x12: "sub-function not supported", 0x13: "incorrect length or format",
+    0x22: "conditions not correct", 0x24: "request sequence error",
+    0x31: "request out of range (DID not supported)",
+    0x33: "security access denied", 0x7E: "sub-function not supported in session",
+    0x7F: "service not supported in session",
 }
 
 
-def open_socket(iface=IFACE):
-    """Raw CAN socket on iface, filtered to the BMS's UDS replies."""
+def open_socket():
     s = socket.socket(socket.PF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
-    flt = struct.pack("=II", RESP_ID | _EFF, socket.CAN_EFF_MASK | _EFF | socket.CAN_RTR_FLAG)
+    flt = struct.pack("=II", RESP_ID | socket.CAN_EFF_FLAG,
+                      socket.CAN_EFF_MASK | socket.CAN_EFF_FLAG)
     s.setsockopt(socket.SOL_CAN_RAW, socket.CAN_RAW_FILTER, flt)
-    s.bind((iface,))
+    s.bind(("can0",))
     return s
 
 
-def _send(s, data):
-    s.send(struct.pack(_FMT, REQ_ID | _EFF, 8, bytes(data).ljust(8, bytes([PAD]))))
+def send_can(s, data):
+    data = bytes(data) + bytes([PAD]) * (8 - len(data))
+    s.send(struct.pack("=IB3x8s", REQ_ID | socket.CAN_EFF_FLAG, 8, data))
 
 
-def _recv(s, deadline):
-    """Next 8-byte payload from the BMS, or None at the deadline."""
+def recv_can(s, timeout):
+    s.settimeout(max(timeout, 0.001))
+    _id, dlc, data = struct.unpack("=IB3x8s", s.recv(16))
+    return data[:dlc]
+
+
+def drain(s):
+    s.setblocking(False)
+    try:
+        while True:
+            s.recv(16)
+    except BlockingIOError:
+        pass
+
+
+def uds(s, payload, timeout=1.0):
+    """Send one UDS request (max 7 bytes) and return the full response bytes, or None."""
+    drain(s)
+    send_can(s, [len(payload)] + list(payload))
+    end = time.time() + timeout
     while True:
-        left = deadline - time.monotonic()
-        if left <= 0:
-            return None
-        s.settimeout(left)
         try:
-            cid, dlc, data = struct.unpack(_FMT, s.recv(16))
+            d = recv_can(s, end - time.time())
         except socket.timeout:
             return None
-        if cid & socket.CAN_EFF_MASK == RESP_ID:
-            return data[:dlc]
-
-
-def uds(s, req, timeout=1.0):
-    """Send one request (up to 7 bytes, single frame) and return the reply payload, or None.
-
-    The reply starts with the service byte (0x62, 0x59, 0x7F ...). responsePending (7F xx 78)
-    is waited out; any other negative reply is returned as is.
-    """
-    req = bytes(req)
-    if not 1 <= len(req) <= 7:
-        raise ValueError("single-frame requests only (1-7 bytes)")
-    _send(s, bytes([len(req)]) + req)
-    deadline = time.monotonic() + timeout
-    while True:
-        f = _recv(s, deadline)
-        if f is None:
-            return None
-        kind = f[0] >> 4
-        if kind == 0:                                   # single frame
-            msg = bytes(f[1:1 + (f[0] & 0x0F)])
-            if len(msg) >= 3 and msg[0] == 0x7F and msg[2] == 0x78:
-                deadline = time.monotonic() + max(timeout, 5.0)
-                continue
-            return msg
-        if kind == 1:                                   # first frame: ask for the rest
-            total = ((f[0] & 0x0F) << 8) | f[1]
-            msg = bytearray(f[2:8])
-            _send(s, b"\x30\x00\x00")
+        ptype = d[0] >> 4
+        if ptype == 0:                                  # single frame
+            msg = bytes(d[1:1 + (d[0] & 0xF)])
+        elif ptype == 1:                                # first frame of a long reply
+            total = ((d[0] & 0xF) << 8) | d[1]
+            buf = bytearray(d[2:8])
+            send_can(s, [0x30, 0x00, 0x00])             # flow control: send everything
             seq = 1
-            while len(msg) < total:
-                c = _recv(s, deadline)
-                if c is None:
+            end = time.time() + timeout
+            while len(buf) < total:
+                try:
+                    c = recv_can(s, end - time.time())
+                except socket.timeout:
                     return None
                 if c[0] >> 4 != 2:
                     continue
-                if c[0] & 0x0F != seq & 0x0F:
-                    return None                         # lost a frame
-                msg += c[1:8]
-                seq += 1
-            return bytes(msg[:total])
-        # flow control or anything else from the BMS: ignore
+                if (c[0] & 0xF) != seq:
+                    print("  (sequence error in multi-frame reply)")
+                    return None
+                buf += c[1:8]
+                seq = (seq + 1) & 0xF
+            msg = bytes(buf[:total])
+        else:
+            continue
+        if len(msg) >= 3 and msg[0] == 0x7F and msg[2] == 0x78:   # response pending
+            end = time.time() + 5.0
+            continue
+        return msg
 
 
 def describe(msg):
-    """One-line text for a reply."""
     if msg is None:
         return "no answer"
     if len(msg) >= 3 and msg[0] == 0x7F:
-        return "negative reply to 0x%02X: 0x%02X %s" % (msg[1], msg[2], NRC.get(msg[2], ""))
-    return msg.hex(" ").upper()
+        return "negative response, code 0x%02X: %s" % (msg[2], NRC.get(msg[2], "unknown"))
+    return "OK  " + " ".join("%02X" % b for b in msg)
+
+
+def allowed(payload):
+    # read-only services only: ReadDataByIdentifier, ReadDTC, TesterPresent, default session
+    return (payload[0] in (0x22, 0x19, 0x3E)) or payload == bytes([0x10, 0x01])
+
+
+def main(argv):
+    if not argv:
+        print("usage:  python3 uds.py 229001 22F190 ...      (hex requests, no spaces)\n"
+              "        python3 uds.py --sweep 9000 90FF       (try 22 <DID> for a range)")
+        return 1
+    s = open_socket()
+    if argv[0] == "--sweep":
+        lo, hi = int(argv[1], 16), int(argv[2], 16)
+        hits = silent = 0
+        for did in range(lo, hi + 1):
+            msg = uds(s, bytes([0x22, did >> 8, did & 0xFF]), timeout=0.3)
+            if msg is None:
+                silent += 1
+            elif msg[0] == 0x62:
+                hits += 1
+                print("%04X  %s" % (did, describe(msg)))
+            elif msg[0] == 0x7F and msg[2] != 0x31:
+                print("%04X  %s" % (did, describe(msg)))
+        print("done: %d positive, %d silent, of %d" % (hits, silent, hi - lo + 1))
+        return 0
+    for arg in argv:
+        payload = bytes.fromhex(arg)
+        if not payload or len(payload) > 7 or not allowed(payload):
+            print("%s  refused (this tool only sends read-only requests, max 7 bytes)" % arg)
+            continue
+        print("%-12s %s" % (arg, describe(uds(s, payload))))
+        time.sleep(0.05)
+    return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print(__doc__)
-        sys.exit(1)
-    print(describe(uds(open_socket(), bytes(int(x, 16) for x in sys.argv[1:]))))
+    sys.exit(main(sys.argv[1:]))
